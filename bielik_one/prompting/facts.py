@@ -576,7 +576,7 @@ def find_amounts(text: str, lang: str, masked: Sequence[tuple[int, int]] = ()) -
         v = _number(m.group(2), lang, money=True)
         s = SCALED.match(text, m.end())
         # a range ascends: "$1-2 million" shares its scale, "$500,000 to $1 million" and "$450 - 4K monitor" do not
-        if v is not None and s and (s.group(1) is None or v < (_number(s.group(1), lang) or 0)):
+        if s and (v is None or s.group(1) is None or v < (_number(s.group(1), lang) or 0)):
             out.append(_Amount(m.start(), m.end(), None, _CUR_PREFIX[m.group(1).lower()], 0, True, m.group(1)))
             continue  # not read as $1.5
         if v is not None:
@@ -828,12 +828,16 @@ def _sums(state: str, amounts: list[_Amount], lang: str,
         blocks.append(cur)
     for block in blocks:
         by_unit: dict[str, list[tuple[_Amount, str]]] = {}
+        unread = set()  # units of the lines with an amount that was not read: the rest of the list is not their total
         for a, b, raw in block:
             here = amounts[bisect_left(starts, a):bisect_left(starts, b)]
-            # one amount per line: a list of amounts; one that was not read stays in, so that the rest is not added up
-            for x in here if len(here) == 1 else [x for x in here if x.value is None]:
-                by_unit.setdefault(x.unit, []).append((x, _strip_numbers(raw)))
+            if any(x.value is None for x in here):
+                unread.update(x.unit for x in here)
+            elif len(here) == 1:  # one amount per line: a list of amounts
+                by_unit.setdefault(here[0].unit, []).append((here[0], _strip_numbers(raw)))
         for unit, items in by_unit.items():
+            if unit in unread:
+                continue
             labels: dict[str, list[_Amount]] = {}
             for x, label in items:
                 labels.setdefault(label, []).append(x)

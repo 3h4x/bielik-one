@@ -592,9 +592,13 @@ def test_no_sum_with_a_scaled_amount_left_out():
     for state in ("- Rent $300,000\n- Payroll $1.5 million\n- Tools $20,000",
                   "Rent $300,000, payroll $1.5 million, tools $20,000."):
         assert lines_of(state, rule, language="en") == ["$300,000 < $1,000,000", "$20,000 < $1,000,000"]
-    # an amount that cannot be read (1.25 or 1250 million?) does not take the other one off its line
-    state = "- London: $300\n- Paris: $400\n- Berlin: $500 (budget €1.250 million)"
-    assert lines_of(state, "Is the total above $1,000?", language="en")[:1] == ["$300 + $400 + $500 = $1,200"]
+    # also when the number itself could be 1.25 or 1250, and for the other amount on its line
+    for state in ("- A: $300\n- B: $1.250 million\n- C: $400", "- A: $300\n- B: $400\n- C: $500 (budget €1.250 million)"):
+        assert not any("+" in x for x in lines_of(state, "Is the total above $1,000?", language="en"))
+    # also no sum of the lines that share a description
+    for rent in ("$1.5 million", "$1-2 million", "about $300k (estimate)"):
+        assert lines_of(f"- Rent: $300,000\n- Rent: $400,000\n- Rent: {rent}", rule, language="en") == [
+            "$300,000 < $1,000,000", "$400,000 < $1,000,000"]
     # two amounts on a line, as with "$4,000,000": the rates are not a list to add up
     state = "- Loan A: 5% on $4 million\n- Loan B: 3% on $2 million"
     assert lines_of(state, "Is the interest rate above 6%?", language="en") == ["5% < 6%", "3% < 6%"]
